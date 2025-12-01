@@ -1,0 +1,16 @@
+name: openlynk_sdk
+description: Openlynk Deferred Deep Linking SDK for Flutter
+version: 0.0.1
+homepage: https://openlynk.io
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: ">=3.19.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
