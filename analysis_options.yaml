@@ -1,1 +1,1 @@
-# Static analysis options. Lint set will be extended in a follow-up commit.
+include: package:flutter_lints/flutter_lints.yaml
