@@ -5,6 +5,10 @@
 /// after clicking a deep link.
 library openlynk_sdk;
 
+import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
 /// Configuration for automatic SDK behaviour on [OpenlynkSDK.init].
 class OpenlynkSDKConfig {
   /// If true (default), pending links are restored once when [OpenlynkSDK.init] is called.
@@ -30,22 +34,11 @@ class OpenlynkSDKConfig {
 
 /// Result of parsing an incoming deep link (Universal Link / App Link).
 class ParsedDeepLink {
-  /// Original URI that opened the app.
   final Uri originalUri;
-
-  /// Full destination (e.g. "/product/123").
   final String destination;
-
-  /// Path only (e.g. "/product/123").
   final String destinationPath;
-
-  /// Full metadata from the link.
   final Map<String, dynamic> metadata;
-
-  /// Link ID from Openlynk.
   final String linkId;
-
-  /// Slug from the URL.
   final String slug;
 
   ParsedDeepLink({
@@ -169,11 +162,24 @@ class LinkDetails {
 /// Core SDK entry point.
 class OpenlynkSDK {
   static const String _tag = 'OpenlynkSDK';
+  static const Duration _requestTimeout = Duration(seconds: 15);
+  static const String _sdkVersion = '0.0.3';
 
   final String baseURL;
   final String appId;
   final String apiKey;
   final OpenlynkSDKConfig config;
+
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        'x-openlynk-sdk-key': apiKey,
+        'User-Agent': 'openlynk-flutter-sdk/$_sdkVersion',
+      };
+
+  Map<String, String> get _headersNoBody => {
+        'x-openlynk-sdk-key': apiKey,
+        'User-Agent': 'openlynk-flutter-sdk/$_sdkVersion',
+      };
 
   OpenlynkSDK({
     required this.appId,
@@ -182,5 +188,42 @@ class OpenlynkSDK {
     this.config = const OpenlynkSDKConfig(),
   });
 
-  String get tag => _tag;
+  /// Get link details by slug.
+  ///
+  /// Used when the app receives a deep link URL: extract the slug, then call
+  /// this method to resolve it into [LinkDetails].
+  Future<LinkDetails> getLinkBySlug({
+    required String slug,
+    String? hostname,
+  }) async {
+    try {
+      final queryParams = <String, String>{
+        'slug': slug,
+        'appId': appId,
+      };
+      if (hostname != null) {
+        queryParams['hostname'] = hostname;
+      }
+
+      final uri = Uri.parse('$baseURL/api/links/get-by-slug')
+          .replace(queryParameters: queryParams);
+
+      final response =
+          await http.get(uri, headers: _headersNoBody).timeout(_requestTimeout);
+
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> responseData = jsonDecode(response.body);
+        if (responseData['success'] == true) {
+          return LinkDetails.fromJson(responseData['link']);
+        }
+        throw Exception(
+            'API returned error: ${responseData['error'] ?? 'Unknown error'}');
+      } else {
+        throw Exception('HTTP error: ${response.statusCode}');
+      }
+    } catch (e) {
+      print('$_tag: Error getting link by slug: $e');
+      rethrow;
+    }
+  }
 }
