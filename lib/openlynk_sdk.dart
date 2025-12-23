@@ -7,7 +7,12 @@ library openlynk_sdk;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'package:crypto/crypto.dart';
+import 'package:uuid/uuid.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 
 /// Configuration for automatic SDK behaviour on [OpenlynkSDK.init].
 class OpenlynkSDKConfig {
@@ -162,8 +167,9 @@ class LinkDetails {
 /// Core SDK entry point.
 class OpenlynkSDK {
   static const String _tag = 'OpenlynkSDK';
+  static const String _prefsKey = 'openlynk_device_fingerprint';
   static const Duration _requestTimeout = Duration(seconds: 15);
-  static const String _sdkVersion = '0.0.3';
+  static const String _sdkVersion = '0.0.4';
 
   final String baseURL;
   final String appId;
@@ -224,6 +230,44 @@ class OpenlynkSDK {
     } catch (e) {
       print('$_tag: Error getting link by slug: $e');
       rethrow;
+    }
+  }
+
+  /// Get a stable device fingerprint for anonymous identification.
+  ///
+  /// Persisted in shared preferences so subsequent launches return the same value.
+  Future<String> _getDeviceFingerprint() async {
+    final prefs = await SharedPreferences.getInstance();
+    String? fingerprint = prefs.getString(_prefsKey);
+    if (fingerprint == null) {
+      fingerprint = await _generateDeviceFingerprint();
+      await prefs.setString(_prefsKey, fingerprint);
+    }
+    return fingerprint;
+  }
+
+  /// Generate a unique device fingerprint by hashing platform identifiers.
+  Future<String> _generateDeviceFingerprint() async {
+    try {
+      final DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
+      String deviceInfoString = '';
+
+      if (Platform.isAndroid) {
+        final AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
+        deviceInfoString =
+            '${androidInfo.id}_${androidInfo.model}_${androidInfo.manufacturer}';
+      } else if (Platform.isIOS) {
+        final IosDeviceInfo iosInfo = await deviceInfo.iosInfo;
+        deviceInfoString =
+            '${iosInfo.identifierForVendor}_${iosInfo.model}_${iosInfo.systemName}';
+      } else {
+        return const Uuid().v4();
+      }
+
+      return sha256.convert(utf8.encode(deviceInfoString)).toString();
+    } catch (e) {
+      print('$_tag: Error generating device fingerprint: $e');
+      return const Uuid().v4();
     }
   }
 }
