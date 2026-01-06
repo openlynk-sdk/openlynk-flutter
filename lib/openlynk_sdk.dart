@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:uuid/uuid.dart';
+import 'package:app_links/app_links.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:device_info_plus/device_info_plus.dart';
@@ -54,6 +55,18 @@ class ParsedDeepLink {
     required this.linkId,
     required this.slug,
   });
+
+  /// Build a [ParsedDeepLink] from API-resolved [LinkDetails].
+  factory ParsedDeepLink.fromLinkDetails(Uri originalUri, LinkDetails details) {
+    return ParsedDeepLink(
+      originalUri: originalUri,
+      destination: details.destinationWebUrl,
+      destinationPath: details.destinationWebUrl,
+      metadata: details.metadata,
+      linkId: details.id,
+      slug: details.slug,
+    );
+  }
 }
 
 /// Data class for a created (generated) deep link.
@@ -176,6 +189,9 @@ class OpenlynkSDK {
   final String apiKey;
   final OpenlynkSDKConfig config;
 
+  final AppLinks _appLinks = AppLinks();
+  StreamSubscription<Uri>? _linkSubscription;
+
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
         'x-openlynk-sdk-key': apiKey,
@@ -193,6 +209,56 @@ class OpenlynkSDK {
     this.baseURL = 'https://openlynk.io',
     this.config = const OpenlynkSDKConfig(),
   });
+
+  /// Start listening for incoming Universal/App Links and process the cold-start link.
+  /// Call once after constructing the SDK.
+  Future<void> startDeepLinkListener() async {
+    _linkSubscription?.cancel();
+    _linkSubscription = _appLinks.uriLinkStream.listen(_handleIncomingLink);
+
+    try {
+      final initialUri = await _appLinks.getInitialLink();
+      if (initialUri != null) {
+        await _handleIncomingLink(initialUri);
+      }
+    } catch (e) {
+      print('$_tag: Failed to get initial link: $e');
+    }
+  }
+
+  /// Stop listening for deep links. Call from `State.dispose` if needed.
+  void dispose() {
+    _linkSubscription?.cancel();
+    _linkSubscription = null;
+  }
+
+  Future<void> _handleIncomingLink(Uri uri) async {
+    final parsed = await parseDeepLink(uri);
+    if (parsed != null && config.onDeepLink != null) {
+      config.onDeepLink!(parsed);
+    }
+  }
+
+  /// Parse a deep link URI by extracting its slug and resolving it via the API.
+  /// Returns null if the URI has no slug or the lookup fails.
+  Future<ParsedDeepLink?> parseDeepLink(Uri uri) async {
+    final slug = _slugFromUri(uri);
+    if (slug == null || slug.isEmpty) return null;
+    final hostname = uri.host.isNotEmpty ? uri.host : null;
+    try {
+      final details = await getLinkBySlug(slug: slug, hostname: hostname);
+      return ParsedDeepLink.fromLinkDetails(uri, details);
+    } catch (e) {
+      print('$_tag: Failed to parse deep link $uri: $e');
+      return null;
+    }
+  }
+
+  static String? _slugFromUri(Uri uri) {
+    final segments = uri.pathSegments;
+    if (segments.isEmpty) return null;
+    return segments.last;
+  }
 
   /// Get link details by slug.
   ///
