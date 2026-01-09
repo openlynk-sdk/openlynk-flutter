@@ -260,6 +260,58 @@ class OpenlynkSDK {
     return segments.last;
   }
 
+  /// Restore pending links for a user after app installation.
+  ///
+  /// Call on app launch to retrieve any deep links that were clicked before the
+  /// app was installed.
+  ///
+  /// [userEmail] - User email for identification (optional). When omitted, the
+  /// device fingerprint is used.
+  Future<List<RestoredLink>> restorePendingLinks({
+    String? userEmail,
+  }) async {
+    try {
+      final Map<String, dynamic> requestBody = {
+        'appId': appId,
+      };
+      if (userEmail != null) {
+        requestBody['userEmail'] = userEmail;
+      } else {
+        requestBody['deviceFingerprint'] = await _getDeviceFingerprint();
+      }
+
+      final response = await http
+          .post(
+            Uri.parse('$baseURL/api/deferred-deep-linking/restore'),
+            headers: _headers,
+            body: jsonEncode(requestBody),
+          )
+          .timeout(_requestTimeout);
+
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> responseData = jsonDecode(response.body);
+        if (responseData['success'] == true) {
+          final List<dynamic> linksData = responseData['restoredLinks'];
+          return linksData
+              .map((linkData) => RestoredLink.fromJson(linkData))
+              .toList();
+        }
+        throw Exception(
+            'API returned error: ${responseData['error'] ?? 'Unknown error'}');
+      } else {
+        throw Exception('HTTP error: ${response.statusCode}');
+      }
+    } catch (e) {
+      print('$_tag: Error restoring pending links: $e');
+      rethrow;
+    }
+  }
+
+  /// Restore pending links for anonymous users using only the device fingerprint.
+  Future<List<RestoredLink>> restorePendingLinksForAnonymous() async {
+    return restorePendingLinks();
+  }
+
   /// Get link details by slug.
   ///
   /// Used when the app receives a deep link URL: extract the slug, then call
