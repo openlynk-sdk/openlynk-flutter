@@ -39,18 +39,34 @@ class OpenlynkSDKConfig {
 }
 
 /// Result of parsing an incoming deep link (Universal Link / App Link).
+/// Use [destination] or [destinationPath] + [parameters] to navigate in your app.
 class ParsedDeepLink {
+  /// Original URI that opened the app.
   final Uri originalUri;
+
+  /// Full destination with parameters (e.g. "/product/123?utm_source=share").
   final String destination;
+
+  /// Path only (e.g. "/product/123").
   final String destinationPath;
+
+  /// Extracted parameters (metadata minus internal fields).
+  final Map<String, dynamic> parameters;
+
+  /// Full metadata from the link.
   final Map<String, dynamic> metadata;
+
+  /// Link ID from Openlynk.
   final String linkId;
+
+  /// Slug from the URL.
   final String slug;
 
   ParsedDeepLink({
     required this.originalUri,
     required this.destination,
     required this.destinationPath,
+    required this.parameters,
     required this.metadata,
     required this.linkId,
     required this.slug,
@@ -60,8 +76,9 @@ class ParsedDeepLink {
   factory ParsedDeepLink.fromLinkDetails(Uri originalUri, LinkDetails details) {
     return ParsedDeepLink(
       originalUri: originalUri,
-      destination: details.destinationWebUrl,
-      destinationPath: details.destinationWebUrl,
+      destination: details.destination,
+      destinationPath: details.destinationPath,
+      parameters: details.parameters,
       metadata: details.metadata,
       linkId: details.id,
       slug: details.slug,
@@ -114,6 +131,9 @@ class RestoredLink {
   final String pendingLinkId;
   final String originalUrl;
   final String destinationUrl;
+  final String? destinationPath;
+  final String? destination;
+  final Map<String, dynamic>? parameters;
   final Map<String, dynamic> metadata;
   final String linkId;
 
@@ -121,6 +141,9 @@ class RestoredLink {
     required this.pendingLinkId,
     required this.originalUrl,
     required this.destinationUrl,
+    this.destinationPath,
+    this.destination,
+    this.parameters,
     required this.metadata,
     required this.linkId,
   });
@@ -130,10 +153,30 @@ class RestoredLink {
       pendingLinkId: json['pending_link_id'] ?? '',
       originalUrl: json['original_url'] ?? '',
       destinationUrl: json['destination_url'] ?? '',
+      destinationPath: json['destination_path'] as String?,
+      destination: json['destination'] as String?,
+      parameters: json['parameters'] != null
+          ? Map<String, dynamic>.from(json['parameters'] as Map)
+          : null,
       metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
       linkId: json['link_id'] ?? '',
     );
   }
+
+  /// UTM source from metadata (e.g. "google", "facebook").
+  String? get utmSource => metadata['utm_source']?.toString();
+
+  /// UTM campaign from metadata (e.g. "summer-sale").
+  String? get utmCampaign => metadata['utm_campaign']?.toString();
+
+  /// UTM medium from metadata (e.g. "cpc", "social").
+  String? get utmMedium => metadata['utm_medium']?.toString();
+
+  /// UTM term from metadata (paid search keywords).
+  String? get utmTerm => metadata['utm_term']?.toString();
+
+  /// UTM content from metadata (ad content / link text).
+  String? get utmContent => metadata['utm_content']?.toString();
 
   Map<String, dynamic> toJson() {
     return {
@@ -155,12 +198,18 @@ class LinkDetails {
   final String id;
   final String slug;
   final String destinationWebUrl;
+  final String destinationPath;
+  final String destination;
+  final Map<String, dynamic> parameters;
   final Map<String, dynamic> metadata;
 
   LinkDetails({
     required this.id,
     required this.slug,
     required this.destinationWebUrl,
+    required this.destinationPath,
+    required this.destination,
+    required this.parameters,
     required this.metadata,
   });
 
@@ -169,12 +218,17 @@ class LinkDetails {
       id: json['id'] ?? '',
       slug: json['slug'] ?? '',
       destinationWebUrl: json['destination_web_url'] ?? '',
+      destinationPath: json['destination_path'] ?? '',
+      destination: json['destination'] ?? '',
+      parameters: json['parameters'] != null
+          ? Map<String, dynamic>.from(json['parameters'] as Map)
+          : {},
       metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
     );
   }
 
   @override
-  String toString() => 'LinkDetails(id: $id, slug: $slug)';
+  String toString() => 'LinkDetails(id: $id, destination: $destination)';
 }
 
 /// Core SDK entry point.
