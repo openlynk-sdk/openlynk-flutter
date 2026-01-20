@@ -366,6 +366,50 @@ class OpenlynkSDK {
     return restorePendingLinks();
   }
 
+  /// Create a dynamic deep link for the current page.
+  ///
+  /// Generates a shareable link that, when clicked, navigates the user to the
+  /// specified [destination] in your app.
+  ///
+  /// [destination] - The current page path/route (e.g. "/product/123").
+  /// [metadata]    - Optional metadata (UTM parameters, custom data, ...).
+  Future<CreatedLink> createLink({
+    required String destination,
+    Map<String, dynamic>? metadata,
+  }) async {
+    try {
+      final Map<String, dynamic> requestBody = {
+        'appId': appId,
+        'destination': destination,
+      };
+      if (metadata != null && metadata.isNotEmpty) {
+        requestBody['metadata'] = metadata;
+      }
+
+      final response = await http
+          .post(
+            Uri.parse('$baseURL/api/links/create-sdk'),
+            headers: _headers,
+            body: jsonEncode(requestBody),
+          )
+          .timeout(_requestTimeout);
+
+      if (response.statusCode == 200) {
+        final Map<String, dynamic> responseData = jsonDecode(response.body);
+        if (responseData['success'] == true) {
+          return CreatedLink.fromJson(responseData['link']);
+        }
+        throw Exception(
+            'API returned error: ${responseData['error'] ?? 'Unknown error'}');
+      } else {
+        throw Exception('HTTP error: ${response.statusCode}');
+      }
+    } catch (e) {
+      print('$_tag: Error creating link: $e');
+      rethrow;
+    }
+  }
+
   /// Get link details by slug.
   ///
   /// Used when the app receives a deep link URL: extract the slug, then call
