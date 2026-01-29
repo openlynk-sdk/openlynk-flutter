@@ -355,7 +355,7 @@ class OpenlynkSDK {
       } else if (response.statusCode == 429) {
         throw OpenlynkRateLimitException();
       } else {
-        throw Exception('HTTP error: ${response.statusCode}');
+        throw Exception(_safeErrorMessage(response));
       }
     } catch (e) {
       print('$_tag: Error restoring pending links: $e');
@@ -420,9 +420,9 @@ class OpenlynkSDK {
         } on OpenlynkLinkLimitException {
           rethrow;
         } catch (_) {}
-        throw Exception('HTTP error: 403');
+        throw Exception(_safeErrorMessage(response, fallback: 'HTTP error: 403'));
       } else {
-        throw Exception('HTTP error: ${response.statusCode}');
+        throw Exception(_safeErrorMessage(response));
       }
     } catch (e) {
       print('$_tag: Error creating link: $e');
@@ -463,11 +463,23 @@ class OpenlynkSDK {
       } else if (response.statusCode == 429) {
         throw OpenlynkRateLimitException();
       } else {
-        throw Exception('HTTP error: ${response.statusCode}');
+        throw Exception(_safeErrorMessage(response));
       }
     } catch (e) {
       print('$_tag: Error getting link by slug: $e');
       rethrow;
+    }
+  }
+
+  /// Safely extract a human-readable error message from a non-2xx response.
+  /// Falls back to the HTTP status when the body is not JSON or has no `error`.
+  static String _safeErrorMessage(http.Response response, {String? fallback}) {
+    final fb = fallback ?? 'HTTP error: ${response.statusCode}';
+    try {
+      final errorData = jsonDecode(response.body) as Map<String, dynamic>;
+      return errorData['error'] as String? ?? fb;
+    } catch (_) {
+      return fb;
     }
   }
 
