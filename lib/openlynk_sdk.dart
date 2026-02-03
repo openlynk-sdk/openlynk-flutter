@@ -430,6 +430,34 @@ class OpenlynkSDK {
     }
   }
 
+  /// Register the device for push notifications.
+  ///
+  /// Call after obtaining the FCM token (e.g. from Firebase Messaging).
+  /// [token]     - FCM device token.
+  /// [userEmail] - Optional user email for identification.
+  Future<void> registerPushToken(String token, {String? userEmail}) async {
+    try {
+      final platform = Platform.isIOS ? 'ios' : 'android';
+      final response = await http
+          .post(
+            Uri.parse('$baseURL/api/push/register'),
+            headers: _headers,
+            body: jsonEncode({
+              'appId': appId,
+              'deviceToken': token,
+              'platform': platform,
+              if (userEmail != null) 'userEmail': userEmail,
+            }),
+          )
+          .timeout(_requestTimeout);
+      if (response.statusCode != 200) {
+        print('$_tag: registerPushToken failed: ${response.statusCode}');
+      }
+    } catch (e) {
+      print('$_tag: registerPushToken error: $e');
+    }
+  }
+
   /// Get link details by slug.
   ///
   /// Used when the app receives a deep link URL: extract the slug, then call
