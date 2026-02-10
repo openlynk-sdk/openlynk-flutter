@@ -84,6 +84,39 @@ class ParsedDeepLink {
       slug: details.slug,
     );
   }
+
+  /// Build a [ParsedDeepLink] from a push notification data payload.
+  /// Use when handling FCM data via [OpenlynkSDK.handlePushPayload].
+  factory ParsedDeepLink.fromPushPayload(Map<String, dynamic> data) {
+    final path = data['destinationPath'] as String? ?? '/';
+    final meta = data['metadata'] is Map
+        ? Map<String, dynamic>.from(data['metadata'] as Map)
+        : (data['metadata'] is String
+            ? (() {
+                try {
+                  final decoded = jsonDecode(data['metadata'] as String);
+                  return Map<String, dynamic>.from(decoded as Map);
+                } catch (_) {
+                  return <String, dynamic>{};
+                }
+              }())
+            : <String, dynamic>{});
+    final params = Map<String, dynamic>.from(meta);
+    final query = params.entries
+        .map((e) =>
+            '${Uri.encodeComponent(e.key.toString())}=${Uri.encodeComponent(e.value.toString())}')
+        .join('&');
+    final destination = query.isEmpty ? path : '$path?$query';
+    return ParsedDeepLink(
+      originalUri: Uri.parse('openlynk://push'),
+      destination: destination,
+      destinationPath: path,
+      parameters: params,
+      metadata: meta,
+      linkId: data['notificationId'] as String? ?? '',
+      slug: 'push',
+    );
+  }
 }
 
 /// Data class for a created (generated) deep link.
@@ -455,6 +488,36 @@ class OpenlynkSDK {
       }
     } catch (e) {
       print('$_tag: registerPushToken error: $e');
+    }
+  }
+
+  /// Handle push notification payload (FCM data).
+  ///
+  /// Call when the user taps a push that contains Openlynk deep link data.
+  /// Triggers [OpenlynkSDKConfig.onDeepLink] with the same navigation semantics
+  /// as Universal/App Links, then reports `opened` to the API.
+  Future<void> handlePushPayload(Map<String, dynamic> data) async {
+    try {
+      final parsed = ParsedDeepLink.fromPushPayload(data);
+      if (config.onDeepLink != null) {
+        config.onDeepLink!(parsed);
+      }
+      final notificationId = data['notificationId'] as String?;
+      if (notificationId != null && notificationId.isNotEmpty) {
+        await http
+            .post(
+              Uri.parse('$baseURL/api/push/opened'),
+              headers: _headers,
+              body: jsonEncode({
+                'notificationId': notificationId,
+                if (data['deviceToken'] != null)
+                  'deviceToken': data['deviceToken'],
+              }),
+            )
+            .timeout(_requestTimeout);
+      }
+    } catch (e) {
+      print('$_tag: handlePushPayload error: $e');
     }
   }
 
