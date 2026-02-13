@@ -268,8 +268,10 @@ class LinkDetails {
 class OpenlynkSDK {
   static const String _tag = 'OpenlynkSDK';
   static const String _prefsKey = 'openlynk_device_fingerprint';
+  static const String _lastHeartbeatKey = 'openlynk_last_install_heartbeat_at';
+  static const Duration _heartbeatThrottle = Duration(hours: 24);
   static const Duration _requestTimeout = Duration(seconds: 15);
-  static const String _sdkVersion = '0.0.4';
+  static const String _sdkVersion = '0.0.5';
 
   final String baseURL;
   final String appId;
@@ -297,20 +299,47 @@ class OpenlynkSDK {
     this.config = const OpenlynkSDKConfig(),
   });
 
-  /// Start listening for incoming Universal/App Links and process the cold-start link.
-  /// Call once after constructing the SDK.
-  Future<void> startDeepLinkListener() async {
-    _linkSubscription?.cancel();
-    _linkSubscription = _appLinks.uriLinkStream.listen(_handleIncomingLink);
+  /// Initialize the SDK.
+  ///
+  /// Call once after creating the SDK (e.g. in `State.initState`).
+  /// - If [OpenlynkSDKConfig.autoRestoreOnInit] is true, restores pending links.
+  /// - Starts listening for deep links and triggers [OpenlynkSDKConfig.onDeepLink].
+  /// - Processes the initial link if the app was opened from a cold start via a link.
+  /// - Reports install (first launch) or heartbeat (throttled ~once per 24h).
+  Future<void> init() async {
+    _reportInstallHeartbeatIfNeeded();
 
+    _startDeepLinkListener();
+
+    bool handledInitialLink = false;
     try {
       final initialUri = await _appLinks.getInitialLink();
       if (initialUri != null) {
         await _handleIncomingLink(initialUri);
+        handledInitialLink = true;
       }
     } catch (e) {
       print('$_tag: Failed to get initial link: $e');
     }
+
+    if (config.autoRestoreOnInit && !handledInitialLink) {
+      try {
+        final userEmail = config.userEmailProvider != null
+            ? await config.userEmailProvider!()
+            : null;
+        final restored = await restorePendingLinks(userEmail: userEmail);
+        if (restored.isNotEmpty && config.onRestoredLinks != null) {
+          config.onRestoredLinks!(restored);
+        }
+      } catch (e) {
+        print('$_tag: Auto restore failed: $e');
+      }
+    }
+  }
+
+  void _startDeepLinkListener() {
+    _linkSubscription?.cancel();
+    _linkSubscription = _appLinks.uriLinkStream.listen(_handleIncomingLink);
   }
 
   /// Stop listening for deep links. Call from `State.dispose` if needed.
@@ -571,6 +600,49 @@ class OpenlynkSDK {
       return errorData['error'] as String? ?? fb;
     } catch (_) {
       return fb;
+    }
+  }
+
+  /// Report install (first launch) or heartbeat. Throttled to once per 24h.
+  /// Fire-and-forget; failures are logged and swallowed.
+  void _reportInstallHeartbeatIfNeeded() {
+    Future<void> run() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final lastAtMs = prefs.getInt(_lastHeartbeatKey);
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (lastAtMs != null &&
+            (now - lastAtMs) < _heartbeatThrottle.inMilliseconds) {
+          return;
+        }
+        final fingerprint = await _getDeviceFingerprint();
+        final success = await _makeInstallHeartbeatRequest(fingerprint);
+        if (success) {
+          await prefs.setInt(_lastHeartbeatKey, now);
+        }
+      } catch (e) {
+        print('$_tag: Install heartbeat failed: $e');
+      }
+    }
+
+    run();
+  }
+
+  Future<bool> _makeInstallHeartbeatRequest(String deviceFingerprint) async {
+    try {
+      final uri = Uri.parse('$baseURL/api/deferred-deep-linking/install-heartbeat');
+      final response = await http
+          .post(
+            uri,
+            headers: _headers,
+            body: jsonEncode(
+                {'appId': appId, 'deviceFingerprint': deviceFingerprint}),
+          )
+          .timeout(const Duration(seconds: 10));
+      return response.statusCode == 200;
+    } catch (e) {
+      print('$_tag: Install heartbeat request failed: $e');
+      return false;
     }
   }
 
