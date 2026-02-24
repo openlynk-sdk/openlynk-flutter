@@ -280,6 +280,7 @@ class OpenlynkSDK {
 
   final AppLinks _appLinks = AppLinks();
   StreamSubscription<Uri>? _linkSubscription;
+  Uri? _lastHandledUri;
 
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
@@ -349,6 +350,8 @@ class OpenlynkSDK {
   }
 
   Future<void> _handleIncomingLink(Uri uri) async {
+    if (_lastHandledUri?.toString() == uri.toString()) return;
+    _lastHandledUri = uri;
     final parsed = await parseDeepLink(uri);
     if (parsed != null && config.onDeepLink != null) {
       config.onDeepLink!(parsed);
@@ -712,4 +715,65 @@ class OpenlynkLinkLimitException implements Exception {
   @override
   String toString() =>
       'OpenlynkLinkLimitException: $message (plan: $plan, $currentCount/$limit)';
+}
+
+/// Callback function type for restore operations.
+typedef RestoreCallback = void Function(
+    List<RestoredLink> restoredLinks, Exception? error);
+
+/// Callback function type for create-link operations.
+typedef CreateLinkCallback = void Function(CreatedLink link, Exception? error);
+
+/// Extension providing callback-based wrappers for easier integration.
+extension OpenlynkSDKExtension on OpenlynkSDK {
+  /// Restore pending links and return the result through a callback.
+  Future<void> restorePendingLinksWithCallback({
+    String? userEmail,
+    required RestoreCallback callback,
+  }) async {
+    try {
+      final restoredLinks = await restorePendingLinks(userEmail: userEmail);
+      callback(restoredLinks, null);
+    } catch (e) {
+      callback([], e is Exception ? e : Exception(e.toString()));
+    }
+  }
+
+  /// Restore pending links for anonymous users via callback.
+  Future<void> restorePendingLinksForAnonymousWithCallback({
+    required RestoreCallback callback,
+  }) async {
+    try {
+      final restoredLinks = await restorePendingLinksForAnonymous();
+      callback(restoredLinks, null);
+    } catch (e) {
+      callback([], e is Exception ? e : Exception(e.toString()));
+    }
+  }
+
+  /// Create a dynamic link and return the result through a callback.
+  Future<void> createLinkWithCallback({
+    required String destination,
+    Map<String, dynamic>? metadata,
+    required CreateLinkCallback callback,
+  }) async {
+    try {
+      final createdLink = await createLink(
+        destination: destination,
+        metadata: metadata,
+      );
+      callback(createdLink, null);
+    } catch (e) {
+      callback(
+        CreatedLink(
+          id: '',
+          slug: '',
+          url: '',
+          destination: destination,
+          metadata: metadata ?? {},
+        ),
+        e is Exception ? e : Exception(e.toString()),
+      );
+    }
+  }
 }
