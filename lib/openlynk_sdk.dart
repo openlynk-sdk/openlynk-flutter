@@ -1,9 +1,15 @@
-/// Openlynk Deferred Deep Linking SDK for Flutter.
-///
-/// This SDK provides Flutter integration for deferred deep linking.
-/// It handles storing and restoring pending links when users install your app
-/// after clicking a deep link.
-library openlynk_sdk;
+/**
+ * Openlynk Deferred Deep Linking SDK for Flutter
+ *
+ * This SDK provides Flutter integration for deferred deep linking.
+ * It handles storing and restoring pending links when users install your app
+ * after clicking a deep link.
+ *
+ * Features:
+ * - Automatic deep link listener (Universal Links / App Links)
+ * - Auto parsing of incoming links to destination + parameters
+ * - Automatically restore pending links on SDK initialization
+ */
 
 import 'dart:async';
 import 'dart:convert';
@@ -21,13 +27,14 @@ class OpenlynkSDKConfig {
   final bool autoRestoreOnInit;
 
   /// Optional provider for the current user's email. If set, restore uses it for matching.
-  /// If null, restore falls back to anonymous device fingerprint (added later).
+  /// If null, restore uses anonymous device fingerprint.
   final Future<String?> Function()? userEmailProvider;
 
   /// Called when restore returns one or more pending links (e.g. after install).
   final void Function(List<RestoredLink>)? onRestoredLinks;
 
   /// Called when the app is opened via a deep link (Universal Link / App Link).
+  /// The [ParsedDeepLink] contains destination path, parameters, and metadata.
   final void Function(ParsedDeepLink)? onDeepLink;
 
   const OpenlynkSDKConfig({
@@ -72,7 +79,7 @@ class ParsedDeepLink {
     required this.slug,
   });
 
-  /// Build a [ParsedDeepLink] from API-resolved [LinkDetails].
+  /// Create from [LinkDetails] and the original [Uri].
   factory ParsedDeepLink.fromLinkDetails(Uri originalUri, LinkDetails details) {
     return ParsedDeepLink(
       originalUri: originalUri,
@@ -85,7 +92,7 @@ class ParsedDeepLink {
     );
   }
 
-  /// Build a [ParsedDeepLink] from a push notification data payload.
+  /// Create from push notification data payload (destinationPath + metadata).
   /// Use when handling FCM data via [OpenlynkSDK.handlePushPayload].
   factory ParsedDeepLink.fromPushPayload(Map<String, dynamic> data) {
     final path = data['destinationPath'] as String? ?? '/';
@@ -103,8 +110,7 @@ class ParsedDeepLink {
             : <String, dynamic>{});
     final params = Map<String, dynamic>.from(meta);
     final query = params.entries
-        .map((e) =>
-            '${Uri.encodeComponent(e.key.toString())}=${Uri.encodeComponent(e.value.toString())}')
+        .map((e) => '${Uri.encodeComponent(e.key.toString())}=${Uri.encodeComponent(e.value.toString())}')
         .join('&');
     final destination = query.isEmpty ? path : '$path?$query';
     return ParsedDeepLink(
@@ -119,159 +125,13 @@ class ParsedDeepLink {
   }
 }
 
-/// Data class for a created (generated) deep link.
-class CreatedLink {
-  final String id;
-  final String slug;
-  final String url;
-  final String destination;
-  final Map<String, dynamic> metadata;
-
-  CreatedLink({
-    required this.id,
-    required this.slug,
-    required this.url,
-    required this.destination,
-    required this.metadata,
-  });
-
-  factory CreatedLink.fromJson(Map<String, dynamic> json) {
-    return CreatedLink(
-      id: json['id'] ?? '',
-      slug: json['slug'] ?? '',
-      url: json['url'] ?? '',
-      destination: json['destination'] ?? '',
-      metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'slug': slug,
-      'url': url,
-      'destination': destination,
-      'metadata': metadata,
-    };
-  }
-
-  @override
-  String toString() => 'CreatedLink(id: $id, url: $url, destination: $destination)';
-}
-
-/// Data class for a restored (deferred) deep link returned after install.
-class RestoredLink {
-  final String pendingLinkId;
-  final String originalUrl;
-  final String destinationUrl;
-  final String? destinationPath;
-  final String? destination;
-  final Map<String, dynamic>? parameters;
-  final Map<String, dynamic> metadata;
-  final String linkId;
-
-  RestoredLink({
-    required this.pendingLinkId,
-    required this.originalUrl,
-    required this.destinationUrl,
-    this.destinationPath,
-    this.destination,
-    this.parameters,
-    required this.metadata,
-    required this.linkId,
-  });
-
-  factory RestoredLink.fromJson(Map<String, dynamic> json) {
-    return RestoredLink(
-      pendingLinkId: json['pending_link_id'] ?? '',
-      originalUrl: json['original_url'] ?? '',
-      destinationUrl: json['destination_url'] ?? '',
-      destinationPath: json['destination_path'] as String?,
-      destination: json['destination'] as String?,
-      parameters: json['parameters'] != null
-          ? Map<String, dynamic>.from(json['parameters'] as Map)
-          : null,
-      metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
-      linkId: json['link_id'] ?? '',
-    );
-  }
-
-  /// UTM source from metadata (e.g. "google", "facebook").
-  String? get utmSource => metadata['utm_source']?.toString();
-
-  /// UTM campaign from metadata (e.g. "summer-sale").
-  String? get utmCampaign => metadata['utm_campaign']?.toString();
-
-  /// UTM medium from metadata (e.g. "cpc", "social").
-  String? get utmMedium => metadata['utm_medium']?.toString();
-
-  /// UTM term from metadata (paid search keywords).
-  String? get utmTerm => metadata['utm_term']?.toString();
-
-  /// UTM content from metadata (ad content / link text).
-  String? get utmContent => metadata['utm_content']?.toString();
-
-  Map<String, dynamic> toJson() {
-    return {
-      'pending_link_id': pendingLinkId,
-      'original_url': originalUrl,
-      'destination_url': destinationUrl,
-      'metadata': metadata,
-      'link_id': linkId,
-    };
-  }
-
-  @override
-  String toString() =>
-      'RestoredLink(pendingLinkId: $pendingLinkId, originalUrl: $originalUrl, destinationUrl: $destinationUrl, linkId: $linkId)';
-}
-
-/// Data class for link details fetched by slug.
-class LinkDetails {
-  final String id;
-  final String slug;
-  final String destinationWebUrl;
-  final String destinationPath;
-  final String destination;
-  final Map<String, dynamic> parameters;
-  final Map<String, dynamic> metadata;
-
-  LinkDetails({
-    required this.id,
-    required this.slug,
-    required this.destinationWebUrl,
-    required this.destinationPath,
-    required this.destination,
-    required this.parameters,
-    required this.metadata,
-  });
-
-  factory LinkDetails.fromJson(Map<String, dynamic> json) {
-    return LinkDetails(
-      id: json['id'] ?? '',
-      slug: json['slug'] ?? '',
-      destinationWebUrl: json['destination_web_url'] ?? '',
-      destinationPath: json['destination_path'] ?? '',
-      destination: json['destination'] ?? '',
-      parameters: json['parameters'] != null
-          ? Map<String, dynamic>.from(json['parameters'] as Map)
-          : {},
-      metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
-    );
-  }
-
-  @override
-  String toString() => 'LinkDetails(id: $id, destination: $destination)';
-}
-
-/// Core SDK entry point.
 class OpenlynkSDK {
   static const String _tag = 'OpenlynkSDK';
   static const String _prefsKey = 'openlynk_device_fingerprint';
   static const String _lastHeartbeatKey = 'openlynk_last_install_heartbeat_at';
   static const Duration _heartbeatThrottle = Duration(hours: 24);
   static const Duration _requestTimeout = Duration(seconds: 15);
-  static const String _sdkVersion = '0.0.5';
+  static const String _sdkVersion = '0.1.0';
 
   final String baseURL;
   final String appId;
@@ -283,16 +143,21 @@ class OpenlynkSDK {
   Uri? _lastHandledUri;
 
   Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        'x-openlynk-sdk-key': apiKey,
-        'User-Agent': 'openlynk-flutter-sdk/$_sdkVersion',
-      };
+    'Content-Type': 'application/json',
+    'x-openlynk-sdk-key': apiKey,
+    'User-Agent': 'openlynk-flutter-sdk/$_sdkVersion',
+  };
 
   Map<String, String> get _headersNoBody => {
-        'x-openlynk-sdk-key': apiKey,
-        'User-Agent': 'openlynk-flutter-sdk/$_sdkVersion',
-      };
+    'x-openlynk-sdk-key': apiKey,
+    'User-Agent': 'openlynk-flutter-sdk/$_sdkVersion',
+  };
 
+  /// Initialize the Openlynk SDK
+  ///
+  /// [appId] - Your app ID from Openlynk dashboard
+  /// [baseURL] - Base URL (default: https://openlynk.io)
+  /// [config] - Optional config for auto restore and deep link callbacks
   OpenlynkSDK({
     required this.appId,
     required this.apiKey,
@@ -300,13 +165,13 @@ class OpenlynkSDK {
     this.config = const OpenlynkSDKConfig(),
   });
 
-  /// Initialize the SDK.
-  ///
-  /// Call once after creating the SDK (e.g. in `State.initState`).
-  /// - If [OpenlynkSDKConfig.autoRestoreOnInit] is true, restores pending links.
-  /// - Starts listening for deep links and triggers [OpenlynkSDKConfig.onDeepLink].
+  /// Call this once after creating the SDK (e.g. in [State.initState]).
+  /// - If [OpenlynkSDKConfig.autoRestoreOnInit] is true, restores pending links and
+  ///   calls [OpenlynkSDKConfig.onRestoredLinks] if any are returned.
+  /// - Starts listening for deep links and calls [OpenlynkSDKConfig.onDeepLink]
+  ///   when the app is opened via a Universal Link / App Link.
   /// - Processes the initial link if the app was opened from a cold start via a link.
-  /// - Reports install (first launch) or heartbeat (throttled ~once per 24h).
+  /// - Reports install (first launch) or heartbeat (throttled ~once per 24h) for analytics.
   Future<void> init() async {
     _reportInstallHeartbeatIfNeeded();
 
@@ -338,28 +203,15 @@ class OpenlynkSDK {
     }
   }
 
-  void _startDeepLinkListener() {
-    _linkSubscription?.cancel();
-    _linkSubscription = _appLinks.uriLinkStream.listen(_handleIncomingLink);
-  }
-
-  /// Stop listening for deep links. Call from `State.dispose` if needed.
+  /// Stops listening for deep links. Call from [State.dispose] if needed.
   void dispose() {
     _linkSubscription?.cancel();
     _linkSubscription = null;
   }
 
-  Future<void> _handleIncomingLink(Uri uri) async {
-    if (_lastHandledUri?.toString() == uri.toString()) return;
-    _lastHandledUri = uri;
-    final parsed = await parseDeepLink(uri);
-    if (parsed != null && config.onDeepLink != null) {
-      config.onDeepLink!(parsed);
-    }
-  }
-
-  /// Parse a deep link URI by extracting its slug and resolving it via the API.
-  /// Returns null if the URI has no slug or the lookup fails.
+  /// Parses a deep link URI: extracts slug, fetches link details from the API,
+  /// and returns a [ParsedDeepLink] with destination and parameters.
+  /// Returns null if the URI is not a valid Openlynk link or the API call fails.
   Future<ParsedDeepLink?> parseDeepLink(Uri uri) async {
     final slug = _slugFromUri(uri);
     if (slug == null || slug.isEmpty) return null;
@@ -373,101 +225,130 @@ class OpenlynkSDK {
     }
   }
 
+  /// Extracts the link slug from a deep link URI (last path segment).
   static String? _slugFromUri(Uri uri) {
     final segments = uri.pathSegments;
     if (segments.isEmpty) return null;
     return segments.last;
   }
 
-  /// Restore pending links for a user after app installation.
-  ///
-  /// Call on app launch to retrieve any deep links that were clicked before the
-  /// app was installed.
-  ///
-  /// [userEmail] - User email for identification (optional). When omitted, the
-  /// device fingerprint is used.
+  void _startDeepLinkListener() {
+    _linkSubscription?.cancel();
+    _linkSubscription = _appLinks.uriLinkStream.listen((Uri uri) {
+      _handleIncomingLink(uri);
+    });
+  }
+
+  Future<void> _handleIncomingLink(Uri uri) async {
+    if (_lastHandledUri?.toString() == uri.toString()) return;
+    _lastHandledUri = uri;
+    final parsed = await parseDeepLink(uri);
+    if (parsed != null && config.onDeepLink != null) {
+      config.onDeepLink!(parsed);
+    }
+  }
+
+  /// Restore pending links for a user after app installation
+  /// 
+  /// Call this method on app launch to retrieve any pending deep links
+  /// that were clicked before the app was installed.
+  /// 
+  /// [userEmail] - User email for identification (optional)
+  /// Returns a list of restored links
   Future<List<RestoredLink>> restorePendingLinks({
     String? userEmail,
   }) async {
     try {
+      // Prepare request body
       final Map<String, dynamic> requestBody = {
         'appId': appId,
       };
+      
       if (userEmail != null) {
         requestBody['userEmail'] = userEmail;
       } else {
         requestBody['deviceFingerprint'] = await _getDeviceFingerprint();
       }
-
-      final response = await http
-          .post(
-            Uri.parse('$baseURL/api/deferred-deep-linking/restore'),
-            headers: _headers,
-            body: jsonEncode(requestBody),
-          )
-          .timeout(_requestTimeout);
-
+      
+      // Make API request
+      final response = await http.post(
+        Uri.parse('$baseURL/api/deferred-deep-linking/restore'),
+        headers: _headers,
+        body: jsonEncode(requestBody),
+      ).timeout(_requestTimeout);
+      
       if (response.statusCode == 200) {
         final Map<String, dynamic> responseData = jsonDecode(response.body);
+        
         if (responseData['success'] == true) {
           final List<dynamic> linksData = responseData['restoredLinks'];
-          return linksData
-              .map((linkData) => RestoredLink.fromJson(linkData))
-              .toList();
+          return linksData.map((linkData) => RestoredLink.fromJson(linkData)).toList();
+        } else {
+          throw Exception('API returned error: ${responseData['error'] ?? 'Unknown error'}');
         }
-        throw Exception(
-            'API returned error: ${responseData['error'] ?? 'Unknown error'}');
       } else if (response.statusCode == 429) {
         throw OpenlynkRateLimitException();
       } else {
-        throw Exception(_safeErrorMessage(response));
+        throw Exception('HTTP error: ${response.statusCode}');
       }
     } catch (e) {
       print('$_tag: Error restoring pending links: $e');
       rethrow;
     }
   }
-
-  /// Restore pending links for anonymous users using only the device fingerprint.
+  
+  /// Restore pending links for anonymous users using device fingerprint
+  /// 
+  /// Returns a list of restored links
   Future<List<RestoredLink>> restorePendingLinksForAnonymous() async {
     return restorePendingLinks();
   }
-
-  /// Create a dynamic deep link for the current page.
-  ///
-  /// Generates a shareable link that, when clicked, navigates the user to the
-  /// specified [destination] in your app.
-  ///
-  /// [destination] - The current page path/route (e.g. "/product/123").
-  /// [metadata]    - Optional metadata (UTM parameters, custom data, ...).
+  
+  /// Create a dynamic link for the current page
+  /// 
+  /// Generates a shareable link that deep links to the page where the user is currently viewing.
+  /// When any user clicks this link, they will be navigated to the specified destination.
+  /// 
+  /// Example usage:
+  /// - User is on a product page: `/product/123`
+  /// - User clicks share button
+  /// - App calls: `sdk.createLink(destination: '/product/123')`
+  /// - Generated link, when clicked, navigates to `/product/123`
+  /// 
+  /// [destination] - The current page path/route in your app (e.g., "/product/123")
+  ///                 This should be the path where the user is when creating the link.
+  /// [metadata] - Optional metadata (UTM parameters, custom data, etc.)
+  /// Returns a CreatedLink with the generated link URL
   Future<CreatedLink> createLink({
     required String destination,
     Map<String, dynamic>? metadata,
   }) async {
     try {
+      // Prepare request body
       final Map<String, dynamic> requestBody = {
         'appId': appId,
         'destination': destination,
       };
+      
       if (metadata != null && metadata.isNotEmpty) {
         requestBody['metadata'] = metadata;
       }
-
-      final response = await http
-          .post(
-            Uri.parse('$baseURL/api/links/create-sdk'),
-            headers: _headers,
-            body: jsonEncode(requestBody),
-          )
-          .timeout(_requestTimeout);
-
+      
+      // Make API request
+      final response = await http.post(
+        Uri.parse('$baseURL/api/links/create-sdk'),
+        headers: _headers,
+        body: jsonEncode(requestBody),
+      ).timeout(_requestTimeout);
+      
       if (response.statusCode == 200) {
         final Map<String, dynamic> responseData = jsonDecode(response.body);
+        
         if (responseData['success'] == true) {
           return CreatedLink.fromJson(responseData['link']);
+        } else {
+          throw Exception('API returned error: ${responseData['error'] ?? 'Unknown error'}');
         }
-        throw Exception(
-            'API returned error: ${responseData['error'] ?? 'Unknown error'}');
       } else if (response.statusCode == 429) {
         throw OpenlynkRateLimitException();
       } else if (response.statusCode == 403) {
@@ -485,36 +366,38 @@ class OpenlynkSDK {
         } on OpenlynkLinkLimitException {
           rethrow;
         } catch (_) {}
-        throw Exception(_safeErrorMessage(response, fallback: 'HTTP error: 403'));
+        throw Exception('HTTP error: 403');
       } else {
-        throw Exception(_safeErrorMessage(response));
+        String errorMessage = 'HTTP error: ${response.statusCode}';
+        try {
+          final errorData = jsonDecode(response.body) as Map<String, dynamic>;
+          errorMessage = errorData['error'] as String? ?? errorMessage;
+        } catch (_) {}
+        throw Exception(errorMessage);
       }
     } catch (e) {
       print('$_tag: Error creating link: $e');
       rethrow;
     }
   }
-
-  /// Register the device for push notifications.
-  ///
+  
+  /// Register device for push notifications.
   /// Call after obtaining the FCM token (e.g. from Firebase Messaging).
-  /// [token]     - FCM device token.
-  /// [userEmail] - Optional user email for identification.
+  /// [token] - FCM device token
+  /// [userEmail] - Optional user email for identification
   Future<void> registerPushToken(String token, {String? userEmail}) async {
     try {
       final platform = Platform.isIOS ? 'ios' : 'android';
-      final response = await http
-          .post(
-            Uri.parse('$baseURL/api/push/register'),
-            headers: _headers,
-            body: jsonEncode({
-              'appId': appId,
-              'deviceToken': token,
-              'platform': platform,
-              if (userEmail != null) 'userEmail': userEmail,
-            }),
-          )
-          .timeout(_requestTimeout);
+      final response = await http.post(
+        Uri.parse('$baseURL/api/push/register'),
+        headers: _headers,
+        body: jsonEncode({
+          'appId': appId,
+          'deviceToken': token,
+          'platform': platform,
+          if (userEmail != null) 'userEmail': userEmail,
+        }),
+      ).timeout(_requestTimeout);
       if (response.statusCode != 200) {
         print('$_tag: registerPushToken failed: ${response.statusCode}');
       }
@@ -524,10 +407,10 @@ class OpenlynkSDK {
   }
 
   /// Handle push notification payload (FCM data).
-  ///
   /// Call when the user taps a push that contains Openlynk deep link data.
-  /// Triggers [OpenlynkSDKConfig.onDeepLink] with the same navigation semantics
-  /// as Universal/App Links, then reports `opened` to the API.
+  /// Extracts [destinationPath] and [metadata], triggers [OpenlynkSDKConfig.onDeepLink]
+  /// with the same navigation semantics as Universal/App Links, then reports opened to the API.
+  /// [data] - FCM data map containing destinationPath, metadata, notificationId (and optionally deviceToken)
   Future<void> handlePushPayload(Map<String, dynamic> data) async {
     try {
       final parsed = ParsedDeepLink.fromPushPayload(data);
@@ -536,32 +419,34 @@ class OpenlynkSDK {
       }
       final notificationId = data['notificationId'] as String?;
       if (notificationId != null && notificationId.isNotEmpty) {
-        await http
-            .post(
-              Uri.parse('$baseURL/api/push/opened'),
-              headers: _headers,
-              body: jsonEncode({
-                'notificationId': notificationId,
-                if (data['deviceToken'] != null)
-                  'deviceToken': data['deviceToken'],
-              }),
-            )
-            .timeout(_requestTimeout);
+        await http.post(
+          Uri.parse('$baseURL/api/push/opened'),
+          headers: _headers,
+          body: jsonEncode({
+            'notificationId': notificationId,
+            if (data['deviceToken'] != null) 'deviceToken': data['deviceToken'],
+          }),
+        ).timeout(_requestTimeout);
       }
     } catch (e) {
       print('$_tag: handlePushPayload error: $e');
     }
   }
 
-  /// Get link details by slug.
-  ///
-  /// Used when the app receives a deep link URL: extract the slug, then call
-  /// this method to resolve it into [LinkDetails].
+  /// Get link details by slug
+  /// 
+  /// When your app receives a deep link URL, extract the slug and call this method
+  /// to get the link details including destination and parameters.
+  /// 
+  /// [slug] - The slug from the deep link URL (e.g., "1734567890-abc123")
+  /// [hostname] - Optional hostname from the URL (for custom domain support)
+  /// Returns a LinkDetails with destination and parameters
   Future<LinkDetails> getLinkBySlug({
     required String slug,
     String? hostname,
   }) async {
     try {
+      // Build query parameters
       final queryParams = <String, String>{
         'slug': slug,
         'appId': appId,
@@ -569,55 +454,45 @@ class OpenlynkSDK {
       if (hostname != null) {
         queryParams['hostname'] = hostname;
       }
-
+      
       final uri = Uri.parse('$baseURL/api/links/get-by-slug')
           .replace(queryParameters: queryParams);
-
-      final response =
-          await http.get(uri, headers: _headersNoBody).timeout(_requestTimeout);
-
+      
+      // Make API request
+      final response = await http.get(uri, headers: _headersNoBody).timeout(_requestTimeout);
+      
       if (response.statusCode == 200) {
         final Map<String, dynamic> responseData = jsonDecode(response.body);
+        
         if (responseData['success'] == true) {
           return LinkDetails.fromJson(responseData['link']);
+        } else {
+          throw Exception('API returned error: ${responseData['error'] ?? 'Unknown error'}');
         }
-        throw Exception(
-            'API returned error: ${responseData['error'] ?? 'Unknown error'}');
       } else if (response.statusCode == 429) {
         throw OpenlynkRateLimitException();
       } else {
-        throw Exception(_safeErrorMessage(response));
+        String errorMessage = 'HTTP error: ${response.statusCode}';
+        try {
+          final errorData = jsonDecode(response.body) as Map<String, dynamic>;
+          errorMessage = errorData['error'] as String? ?? errorMessage;
+        } catch (_) {}
+        throw Exception(errorMessage);
       }
     } catch (e) {
       print('$_tag: Error getting link by slug: $e');
       rethrow;
     }
   }
-
-  /// Safely extract a human-readable error message from a non-2xx response.
-  /// Falls back to the HTTP status when the body is not JSON or has no `error`.
-  static String _safeErrorMessage(http.Response response, {String? fallback}) {
-    final fb = fallback ?? 'HTTP error: ${response.statusCode}';
-    try {
-      final errorData = jsonDecode(response.body) as Map<String, dynamic>;
-      return errorData['error'] as String? ?? fb;
-    } catch (_) {
-      return fb;
-    }
-  }
-
-  /// Report install (first launch) or heartbeat. Throttled to once per 24h.
-  /// Fire-and-forget; failures are logged and swallowed.
+  
+  /// Report install (first launch) or heartbeat. Throttled to once per 24h. Fire-and-forget.
   void _reportInstallHeartbeatIfNeeded() {
     Future<void> run() async {
       try {
         final prefs = await SharedPreferences.getInstance();
         final lastAtMs = prefs.getInt(_lastHeartbeatKey);
         final now = DateTime.now().millisecondsSinceEpoch;
-        if (lastAtMs != null &&
-            (now - lastAtMs) < _heartbeatThrottle.inMilliseconds) {
-          return;
-        }
+        if (lastAtMs != null && (now - lastAtMs) < _heartbeatThrottle.inMilliseconds) return;
         final fingerprint = await _getDeviceFingerprint();
         final success = await _makeInstallHeartbeatRequest(fingerprint);
         if (success) {
@@ -627,21 +502,17 @@ class OpenlynkSDK {
         print('$_tag: Install heartbeat failed: $e');
       }
     }
-
     run();
   }
 
   Future<bool> _makeInstallHeartbeatRequest(String deviceFingerprint) async {
     try {
       final uri = Uri.parse('$baseURL/api/deferred-deep-linking/install-heartbeat');
-      final response = await http
-          .post(
-            uri,
-            headers: _headers,
-            body: jsonEncode(
-                {'appId': appId, 'deviceFingerprint': deviceFingerprint}),
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await http.post(
+        uri,
+        headers: _headers,
+        body: jsonEncode({'appId': appId, 'deviceFingerprint': deviceFingerprint}),
+      ).timeout(const Duration(seconds: 10));
       return response.statusCode == 200;
     } catch (e) {
       print('$_tag: Install heartbeat request failed: $e');
@@ -649,37 +520,35 @@ class OpenlynkSDK {
     }
   }
 
-  /// Get a stable device fingerprint for anonymous identification.
-  ///
-  /// Persisted in shared preferences so subsequent launches return the same value.
+  /// Get device fingerprint for anonymous user identification
   Future<String> _getDeviceFingerprint() async {
     final prefs = await SharedPreferences.getInstance();
     String? fingerprint = prefs.getString(_prefsKey);
+    
     if (fingerprint == null) {
       fingerprint = await _generateDeviceFingerprint();
       await prefs.setString(_prefsKey, fingerprint);
     }
+    
     return fingerprint;
   }
-
-  /// Generate a unique device fingerprint by hashing platform identifiers.
+  
+  /// Generate a unique device fingerprint
   Future<String> _generateDeviceFingerprint() async {
     try {
       final DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
       String deviceInfoString = '';
-
+      
       if (Platform.isAndroid) {
         final AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
-        deviceInfoString =
-            '${androidInfo.id}_${androidInfo.model}_${androidInfo.manufacturer}';
+        deviceInfoString = '${androidInfo.id}_${androidInfo.model}_${androidInfo.manufacturer}';
       } else if (Platform.isIOS) {
         final IosDeviceInfo iosInfo = await deviceInfo.iosInfo;
-        deviceInfoString =
-            '${iosInfo.identifierForVendor}_${iosInfo.model}_${iosInfo.systemName}';
+        deviceInfoString = '${iosInfo.identifierForVendor}_${iosInfo.model}_${iosInfo.systemName}';
       } else {
         return const Uuid().v4();
       }
-
+      
       return sha256.convert(utf8.encode(deviceInfoString)).toString();
     } catch (e) {
       print('$_tag: Error generating device fingerprint: $e');
@@ -713,20 +582,173 @@ class OpenlynkLinkLimitException implements Exception {
   });
 
   @override
-  String toString() =>
-      'OpenlynkLinkLimitException: $message (plan: $plan, $currentCount/$limit)';
+  String toString() => 'OpenlynkLinkLimitException: $message (plan: $plan, $currentCount/$limit)';
 }
 
-/// Callback function type for restore operations.
-typedef RestoreCallback = void Function(
-    List<RestoredLink> restoredLinks, Exception? error);
+/// Data class for created link
+class CreatedLink {
+  final String id;
+  final String slug;
+  final String url;
+  final String destination;
+  final Map<String, dynamic> metadata;
+  
+  CreatedLink({
+    required this.id,
+    required this.slug,
+    required this.url,
+    required this.destination,
+    required this.metadata,
+  });
+  
+  /// Create CreatedLink from JSON
+  factory CreatedLink.fromJson(Map<String, dynamic> json) {
+    return CreatedLink(
+      id: json['id'] ?? '',
+      slug: json['slug'] ?? '',
+      url: json['url'] ?? '',
+      destination: json['destination'] ?? '',
+      metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
+    );
+  }
+  
+  /// Convert to JSON
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'slug': slug,
+      'url': url,
+      'destination': destination,
+      'metadata': metadata,
+    };
+  }
+  
+  @override
+  String toString() {
+    return 'CreatedLink(id: $id, url: $url, destination: $destination)';
+  }
+}
 
-/// Callback function type for create-link operations.
-typedef CreateLinkCallback = void Function(CreatedLink link, Exception? error);
+/// Data class for restored link
+class RestoredLink {
+  final String pendingLinkId;
+  final String originalUrl;
+  final String destinationUrl;
+  final String? destinationPath; // Path without parameters (e.g., "/product/123")
+  final String? destination; // Full destination with parameters (e.g., "/product/123?utm_source=share")
+  final Map<String, dynamic>? parameters; // Extracted parameters for easy access
+  final Map<String, dynamic> metadata;
+  final String linkId;
+  
+  RestoredLink({
+    required this.pendingLinkId,
+    required this.originalUrl,
+    required this.destinationUrl,
+    this.destinationPath,
+    this.destination,
+    this.parameters,
+    required this.metadata,
+    required this.linkId,
+  });
+  
+  /// Create RestoredLink from JSON
+  factory RestoredLink.fromJson(Map<String, dynamic> json) {
+    return RestoredLink(
+      pendingLinkId: json['pending_link_id'] ?? '',
+      originalUrl: json['original_url'] ?? '',
+      destinationUrl: json['destination_url'] ?? '',
+      destinationPath: json['destination_path'] as String?,
+      destination: json['destination'] as String?,
+      parameters: json['parameters'] != null 
+        ? Map<String, dynamic>.from(json['parameters'] as Map)
+        : null,
+      metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
+      linkId: json['link_id'] ?? '',
+    );
+  }
+  
+  /// Get UTM source from metadata
+  String? get utmSource => metadata['utm_source']?.toString();
+  
+  /// Get UTM campaign from metadata
+  String? get utmCampaign => metadata['utm_campaign']?.toString();
+  
+  /// Get UTM medium from metadata
+  String? get utmMedium => metadata['utm_medium']?.toString();
+  
+  /// Get UTM term from metadata
+  String? get utmTerm => metadata['utm_term']?.toString();
+  
+  /// Get UTM content from metadata
+  String? get utmContent => metadata['utm_content']?.toString();
+  
+  /// Convert to JSON
+  Map<String, dynamic> toJson() {
+    return {
+      'pending_link_id': pendingLinkId,
+      'original_url': originalUrl,
+      'destination_url': destinationUrl,
+      'metadata': metadata,
+      'link_id': linkId,
+    };
+  }
+  
+  @override
+  String toString() {
+    return 'RestoredLink(pendingLinkId: $pendingLinkId, originalUrl: $originalUrl, destinationUrl: $destinationUrl, linkId: $linkId)';
+  }
+}
 
-/// Extension providing callback-based wrappers for easier integration.
+/// Data class for link details
+class LinkDetails {
+  final String id;
+  final String slug;
+  final String destinationWebUrl;
+  final String destinationPath; // Path without parameters
+  final String destination; // Full destination with parameters
+  final Map<String, dynamic> parameters; // Extracted parameters
+  final Map<String, dynamic> metadata;
+  
+  LinkDetails({
+    required this.id,
+    required this.slug,
+    required this.destinationWebUrl,
+    required this.destinationPath,
+    required this.destination,
+    required this.parameters,
+    required this.metadata,
+  });
+  
+  /// Create LinkDetails from JSON
+  factory LinkDetails.fromJson(Map<String, dynamic> json) {
+    return LinkDetails(
+      id: json['id'] ?? '',
+      slug: json['slug'] ?? '',
+      destinationWebUrl: json['destination_web_url'] ?? '',
+      destinationPath: json['destination_path'] ?? '',
+      destination: json['destination'] ?? '',
+      parameters: json['parameters'] != null
+        ? Map<String, dynamic>.from(json['parameters'] as Map)
+        : {},
+      metadata: Map<String, dynamic>.from(json['metadata'] ?? {}),
+    );
+  }
+  
+  @override
+  String toString() {
+    return 'LinkDetails(id: $id, destination: $destination)';
+  }
+}
+
+/// Callback function type for restore operations
+typedef RestoreCallback = void Function(List<RestoredLink> restoredLinks, Exception? error);
+
+/// Extension to provide callback-based API for easier integration
 extension OpenlynkSDKExtension on OpenlynkSDK {
-  /// Restore pending links and return the result through a callback.
+  /// Restore pending links with callback
+  /// 
+  /// [userEmail] - User email for identification (optional)
+  /// [callback] - Callback function to handle results
   Future<void> restorePendingLinksWithCallback({
     String? userEmail,
     required RestoreCallback callback,
@@ -738,8 +760,10 @@ extension OpenlynkSDKExtension on OpenlynkSDK {
       callback([], e is Exception ? e : Exception(e.toString()));
     }
   }
-
-  /// Restore pending links for anonymous users via callback.
+  
+  /// Restore pending links for anonymous users with callback
+  /// 
+  /// [callback] - Callback function to handle results
   Future<void> restorePendingLinksForAnonymousWithCallback({
     required RestoreCallback callback,
   }) async {
@@ -750,8 +774,13 @@ extension OpenlynkSDKExtension on OpenlynkSDK {
       callback([], e is Exception ? e : Exception(e.toString()));
     }
   }
-
-  /// Create a dynamic link and return the result through a callback.
+  
+  /// Create a dynamic link with callback
+  /// 
+  /// [destination] - The current page path/route where the user is when creating the link
+  ///                 When the link is clicked, users will navigate to this destination.
+  /// [metadata] - Optional metadata (UTM parameters, etc.)
+  /// [callback] - Callback function to handle results
   Future<void> createLinkWithCallback({
     required String destination,
     Map<String, dynamic>? metadata,
@@ -764,16 +793,17 @@ extension OpenlynkSDKExtension on OpenlynkSDK {
       );
       callback(createdLink, null);
     } catch (e) {
-      callback(
-        CreatedLink(
-          id: '',
-          slug: '',
-          url: '',
-          destination: destination,
-          metadata: metadata ?? {},
-        ),
-        e is Exception ? e : Exception(e.toString()),
-      );
+      callback(CreatedLink(
+        id: '',
+        slug: '',
+        url: '',
+        destination: destination,
+        metadata: metadata ?? {},
+      ), e is Exception ? e : Exception(e.toString()));
     }
   }
 }
+
+/// Callback function type for create link operations
+typedef CreateLinkCallback = void Function(CreatedLink link, Exception? error);
+
