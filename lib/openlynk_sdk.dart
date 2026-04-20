@@ -131,7 +131,7 @@ class OpenlynkSDK {
   static const String _lastHeartbeatKey = 'openlynk_last_install_heartbeat_at';
   static const Duration _heartbeatThrottle = Duration(hours: 24);
   static const Duration _requestTimeout = Duration(seconds: 15);
-  static const String _sdkVersion = '0.1.0';
+  static const String _sdkVersion = '0.1.1';
 
   final String baseURL;
   final String appId;
@@ -140,7 +140,14 @@ class OpenlynkSDK {
 
   final AppLinks _appLinks = AppLinks();
   StreamSubscription<Uri>? _linkSubscription;
+  // Window during which a repeat delivery of the same URI is treated as a duplicate.
+  // Covers the cold-start race where AppLinks.getInitialLink() and uriLinkStream
+  // can both emit the launch URI, while still allowing legitimate re-taps of the
+  // same link after the user has navigated away.
+  static const Duration _dedupWindow = Duration(seconds: 2);
+
   Uri? _lastHandledUri;
+  DateTime? _lastHandledAt;
 
   Map<String, String> get _headers => {
     'Content-Type': 'application/json',
@@ -234,16 +241,41 @@ class OpenlynkSDK {
 
   void _startDeepLinkListener() {
     _linkSubscription?.cancel();
-    _linkSubscription = _appLinks.uriLinkStream.listen((Uri uri) {
-      _handleIncomingLink(uri);
-    });
+    _linkSubscription = _appLinks.uriLinkStream.listen(
+      _handleIncomingLink,
+      onError: (Object error, StackTrace stack) {
+        print('$_tag: Deep link stream error: $error');
+        // Re-subscribe so a transient stream error does not permanently
+        // silence deep links until the app is restarted.
+        _startDeepLinkListener();
+      },
+      cancelOnError: false,
+    );
   }
 
   Future<void> _handleIncomingLink(Uri uri) async {
-    if (_lastHandledUri?.toString() == uri.toString()) return;
+    final now = DateTime.now();
+    final isDuplicate = _lastHandledUri?.toString() == uri.toString() &&
+        _lastHandledAt != null &&
+        now.difference(_lastHandledAt!) < _dedupWindow;
+    if (isDuplicate) return;
+
     _lastHandledUri = uri;
+    _lastHandledAt = now;
+
     final parsed = await parseDeepLink(uri);
-    if (parsed != null && config.onDeepLink != null) {
+    if (parsed == null) {
+      // Parsing failed (e.g. transient network error). Clear the dedup
+      // marker so the user can retry by re-tapping the same link without
+      // waiting for the dedup window to elapse.
+      if (_lastHandledUri == uri) {
+        _lastHandledUri = null;
+        _lastHandledAt = null;
+      }
+      return;
+    }
+
+    if (config.onDeepLink != null) {
       config.onDeepLink!(parsed);
     }
   }
