@@ -131,7 +131,7 @@ class OpenlynkSDK {
   static const String _lastHeartbeatKey = 'openlynk_last_install_heartbeat_at';
   static const Duration _heartbeatThrottle = Duration(hours: 24);
   static const Duration _requestTimeout = Duration(seconds: 15);
-  static const String _sdkVersion = '0.1.1';
+  static const String _sdkVersion = '0.1.2';
 
   final String baseURL;
   final String appId;

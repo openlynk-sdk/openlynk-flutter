@@ -1,6 +1,6 @@
 name: openlynk_sdk
 description: Openlynk Deferred Deep Linking SDK for Flutter
-version: 0.1.1
+version: 0.1.2
 homepage: https://openlynk.io
 
 environment:
@@ -12,7 +12,12 @@ dependencies:
     sdk: flutter
   http: ^1.1.0
   shared_preferences: ^2.2.2
-  device_info_plus: ">=9.0.0 <13.0.0"
+  # Wide range so the SDK can co-exist with apps already pinned to the
+  # latest device_info_plus (currently 13.x). Only the basic Android/iOS
+  # fields used by _generateDeviceFingerprint (id, model, manufacturer,
+  # identifierForVendor, systemName) are touched and they are stable
+  # across all versions in this range.
+  device_info_plus: ">=9.0.0 <14.0.0"
   app_links: ">=6.0.0 <8.0.0"
   crypto: ^3.0.0
   uuid: ^4.0.0
