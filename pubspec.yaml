@@ -1,6 +1,6 @@
 name: openlynk_sdk
 description: Openlynk Deferred Deep Linking SDK for Flutter
-version: 0.1.2
+version: 0.1.3
 homepage: https://openlynk.io
 
 environment:
@@ -12,12 +12,19 @@ dependencies:
     sdk: flutter
   http: ^1.1.0
   shared_preferences: ^2.2.2
-  # Wide range so the SDK can co-exist with apps already pinned to the
-  # latest device_info_plus (currently 13.x). Only the basic Android/iOS
-  # fields used by _generateDeviceFingerprint (id, model, manufacturer,
-  # identifierForVendor, systemName) are touched and they are stable
-  # across all versions in this range.
-  device_info_plus: ">=9.0.0 <14.0.0"
+  # Capped below 12.4.0 because device_info_plus 12.4.0+ (and 13.x) added
+  # `isiOSAppOnVision` without an availability guard, which requires
+  # Xcode 26.1+ / the iOS 26 SDK to compile. Apps building on older Xcode
+  # versions fail iOS archive with:
+  #   "ARC Semantic Issue (Xcode): No visible @interface for 'NSProcessInfo'
+  #    declares the selector 'isiOSAppOnVision'"
+  # Capping at <12.4.0 keeps the SDK installable on every Flutter app
+  # using the current generation of CI images. Apps already on Xcode
+  # 26.1+ can opt in to 13.x via `dependency_overrides`. The SDK only
+  # uses the basic Android (id, model, manufacturer) and iOS
+  # (identifierForVendor, model, systemName) fields, which are stable
+  # across the entire 9.x–13.x range, so this cap costs no functionality.
+  device_info_plus: ">=9.0.0 <12.4.0"
   app_links: ">=6.0.0 <8.0.0"
   crypto: ^3.0.0
   uuid: ^4.0.0

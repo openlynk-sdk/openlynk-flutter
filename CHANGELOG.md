@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.3
+
+### Bug fixes
+
+- **iOS archive build failure on `device_info_plus 12.4.0+`:** capped the
+  `device_info_plus` constraint to `">=9.0.0 <12.4.0"`. Versions 12.4.0
+  and the entire 13.x series reference the iOS 26 SDK selector
+  `[NSProcessInfo isiOSAppOnVision]` without an availability guard, which
+  fails to compile on any Xcode older than 26.1 with:
+
+      ARC Semantic Issue (Xcode): No visible @interface for 'NSProcessInfo'
+      declares the selector 'isiOSAppOnVision'
+
+  Apps on the current generation of CI runners (Xcode 16.x) hit this when
+  archiving for the App Store. Capping below 12.4.0 forces pub to resolve
+  to the last good release (12.3.0). Apps that have already migrated to
+  Xcode 26.1+ can opt in to 13.x via `dependency_overrides`. The SDK only
+  consumes basic, long-stable fields (`id`, `model`, `manufacturer`,
+  `identifierForVendor`, `systemName`), so the cap costs no functionality.
+
 ## 0.1.2
 
 ### Compatibility
